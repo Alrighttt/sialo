@@ -52,7 +52,7 @@ pub(crate) struct DownloadArgs {
     #[arg(long, short, env = "APP_KEY", hide_env_values = true, value_parser = parse_private_key)]
     pub app_key: PrivateKey,
 
-    /// A share URL (sia:// or https://) or object hash
+    /// A share URL (sia://) or object hash
     #[arg(value_name = "SOURCE")]
     pub source: String,
 
