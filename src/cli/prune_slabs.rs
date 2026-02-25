@@ -1,3 +1,4 @@
+use crate::cli::Transport;
 use crate::util::{BuildSdkError, build_sdk, parse_private_key};
 use clap::Parser;
 use indexd::Error as IndexdError;
@@ -29,9 +30,13 @@ pub(crate) struct PruneSlabsArgs {
     /// ( obtained via ./sialo register )
     #[arg(long, short, env = "APP_KEY", hide_env_values = true, value_parser = parse_private_key)]
     pub app_key: PrivateKey,
+
 }
 
-pub(crate) async fn prune_slabs(args: &PruneSlabsArgs) -> Result<(), PruneSlabsError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
+pub(crate) async fn prune_slabs(
+    args: &PruneSlabsArgs,
+    transport: Transport,
+) -> Result<(), PruneSlabsError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
     Ok(sdk.prune_slabs().await?)
 }

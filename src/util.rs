@@ -1,42 +1,37 @@
-use crate::cli::GlobalArgs;
+use crate::cli::{GlobalArgs, Transport};
 use crate::error::LoggerError;
 use chrono::{DateTime, TimeDelta, Utc};
-use indexd::{Builder, BuilderError, SDK};
+use indexd::{Builder, BuilderError, SDK, TransportConfig};
 use rustls::RootCertStore;
 use sia::signing::PrivateKey;
 use std::fs::OpenOptions;
 use thiserror::Error;
 use url::Url;
 
-/// Convert an `https://` share URL to `sia://`.
-pub(crate) fn to_sia_url(url: &Url) -> String {
-    url.as_str().replacen("https://", "sia://", 1)
-}
-
-/// Convert a `sia://` share URL back to `https://`.
-/// If already `https://`, returns unchanged.
-pub(crate) fn from_sia_url(s: &str) -> String {
-    s.replacen("sia://", "https://", 1)
-}
-
 /// Parse a duration string like "1h", "10d", "4w" or an exact ISO 8601
 /// timestamp like "2026-03-30T18:00:00Z" into an absolute DateTime<Utc>.
 pub(crate) fn parse_expiry(s: &str) -> Result<DateTime<Utc>, String> {
     let s = s.trim();
     if let Some(num_str) = s.strip_suffix('w') {
-        let n: i64 = num_str.parse().map_err(|_| format!("invalid number in '{s}'"))?;
+        let n: i64 = num_str
+            .parse()
+            .map_err(|_| format!("invalid number in '{s}'"))?;
         return Utc::now()
             .checked_add_signed(TimeDelta::weeks(n))
             .ok_or_else(|| "duration overflow".to_string());
     }
     if let Some(num_str) = s.strip_suffix('d') {
-        let n: i64 = num_str.parse().map_err(|_| format!("invalid number in '{s}'"))?;
+        let n: i64 = num_str
+            .parse()
+            .map_err(|_| format!("invalid number in '{s}'"))?;
         return Utc::now()
             .checked_add_signed(TimeDelta::days(n))
             .ok_or_else(|| "duration overflow".to_string());
     }
     if let Some(num_str) = s.strip_suffix('h') {
-        let n: i64 = num_str.parse().map_err(|_| format!("invalid number in '{s}'"))?;
+        let n: i64 = num_str
+            .parse()
+            .map_err(|_| format!("invalid number in '{s}'"))?;
         return Utc::now()
             .checked_add_signed(TimeDelta::hours(n))
             .ok_or_else(|| "duration overflow".to_string());
@@ -81,14 +76,22 @@ pub(crate) enum BuildSdkError {
     ConnectionFailed,
 }
 
+pub(crate) fn transport_config(transport: Transport) -> TransportConfig {
+    match transport {
+        Transport::Quic => TransportConfig::QUIC(Box::new(tls_config())),
+        Transport::Siamux => TransportConfig::SiaMux,
+    }
+}
+
 pub(crate) async fn build_sdk(
     app_key: &PrivateKey,
     indexer_url: &Url,
+    transport: Transport,
 ) -> Result<SDK, BuildSdkError> {
     let builder = Builder::new(indexer_url.clone()).map_err(BuildSdkError::NewBuilder)?;
 
     let sdk = builder
-        .connected(app_key, tls_config())
+        .connected(app_key, transport_config(transport))
         .await
         .map_err(BuildSdkError::Connected)?
         .ok_or_else(|| BuildSdkError::ConnectionFailed)?;

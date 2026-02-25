@@ -1,6 +1,12 @@
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use log::LevelFilter;
 use std::path::PathBuf;
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum Transport {
+    Quic,
+    Siamux,
+}
 
 mod delete;
 mod download;
@@ -66,4 +72,8 @@ pub(crate) struct GlobalArgs {
     /// Path to write logs to (stdout if not set)
     #[arg(long = "log-path", env = "LOG_PATH", global = true)]
     pub log_path: Option<PathBuf>,
+
+    /// Transport protocol to use for host communication
+    #[arg(long = "transport", value_enum, default_value_t = Transport::Quic, global = true)]
+    pub transport: Transport,
 }

@@ -1,4 +1,5 @@
-use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key, to_sia_url};
+use crate::cli::Transport;
+use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key};
 use chrono::{DateTime, Utc};
 use clap::Parser;
 use indexd::Error as IndexdError;
@@ -50,10 +51,11 @@ pub(crate) struct UploadArgs {
     /// (e.g. 1h, 10d, 4w, or 2026-03-30T18:00:00Z)
     #[arg(short = 't', value_parser = parse_expiry)]
     pub share_until: Option<DateTime<Utc>>,
+
 }
 
-pub(crate) async fn upload(args: &UploadArgs) -> Result<(), UploadError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
+pub(crate) async fn upload(args: &UploadArgs, transport: Transport) -> Result<(), UploadError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
 
     let input = File::open(&args.file)
         .await
@@ -96,8 +98,8 @@ pub(crate) async fn upload(args: &UploadArgs) -> Result<(), UploadError> {
     if let Some(valid_until) = args.share_until {
         let url = sdk
             .share_object(&object, valid_until)
-            .map_err(|e| UploadError::Pin(e))?;
-        println!("{}", to_sia_url(&url));
+            .map_err(UploadError::Pin)?;
+        println!("{}", &url);
     } else {
         println!("Object id: {}", object.id());
     }

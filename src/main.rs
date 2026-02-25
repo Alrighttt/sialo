@@ -25,14 +25,15 @@ async fn run() -> Result<(), Error> {
 
     init_logger(&cli)?;
 
+    let transport = cli.transport;
     match &cli.command {
-        Command::Register(args) => cli::register(&args).await?,
-        Command::Upload(args) => cli::upload(&args).await?,
-        Command::Download(args) => cli::download(&args).await?,
-        Command::Delete(args) => cli::delete(&args).await?,
-        Command::PruneSlabs(args) => cli::prune_slabs(&args).await?,
-        Command::Share(args) => cli::share(&args).await?,
-        Command::Objects(args) => cli::objects(&args).await?,
+        Command::Register(args) => cli::register(args, transport).await?,
+        Command::Upload(args) => cli::upload(args, transport).await?,
+        Command::Download(args) => cli::download(args, transport).await?,
+        Command::Delete(args) => cli::delete(args, transport).await?,
+        Command::PruneSlabs(args) => cli::prune_slabs(args, transport).await?,
+        Command::Share(args) => cli::share(args, transport).await?,
+        Command::Objects(args) => cli::objects(args, transport).await?,
     }
 
     Ok(())

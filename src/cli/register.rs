@@ -1,4 +1,5 @@
-use crate::util::tls_config;
+use crate::cli::Transport;
+use crate::util::transport_config;
 use clap::Parser;
 use indexd::app_client::RegisterAppRequest;
 use indexd::{Builder, BuilderError};
@@ -51,6 +52,7 @@ pub(crate) struct RegisterArgs {
     /// (if this is not set, sialo's default will be used)
     #[arg(long, short, env = "APP_METADATA")]
     pub app_metadata: Option<PathBuf>,
+
 }
 
 fn default_app_request() -> RegisterAppRequest {
@@ -86,15 +88,17 @@ fn parse_app_request(args: &RegisterArgs) -> Result<RegisterAppRequest, ParseApp
     }
 }
 
-pub(crate) async fn register(args: &RegisterArgs) -> Result<(), RegisterError> {
-    let builder =
-        Builder::new(args.indexer_url.clone()).map_err(|e| RegisterError::NewBuilder(e))?;
+pub(crate) async fn register(
+    args: &RegisterArgs,
+    transport: Transport,
+) -> Result<(), RegisterError> {
+    let builder = Builder::new(args.indexer_url.clone()).map_err(RegisterError::NewBuilder)?;
 
-    let request = parse_app_request(&args)?;
+    let request = parse_app_request(args)?;
     let builder = builder
         .request_connection(&request)
         .await
-        .map_err(|e| RegisterError::RequestConnection(e))?;
+        .map_err(RegisterError::RequestConnection)?;
 
     println!(
         "Please approve the app connection by visiting the following URL: {}",
@@ -104,12 +108,12 @@ pub(crate) async fn register(args: &RegisterArgs) -> Result<(), RegisterError> {
     let builder = builder
         .wait_for_approval()
         .await
-        .map_err(|e| RegisterError::WaitForApproval(e))?;
+        .map_err(RegisterError::WaitForApproval)?;
 
     let sdk = builder
-        .register(&args.seed_phrase, tls_config())
+        .register(&args.seed_phrase, transport_config(transport))
         .await
-        .map_err(|e| RegisterError::Register(e))?;
+        .map_err(RegisterError::Register)?;
 
     println!("Application key: {}", hex::encode(sdk.app_key()));
     Ok(())

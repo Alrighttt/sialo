@@ -1,4 +1,5 @@
-use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key, to_sia_url};
+use crate::cli::Transport;
+use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key};
 use chrono::{DateTime, Utc};
 use clap::Parser;
 use indexd::Error as IndexdError;
@@ -18,7 +19,9 @@ pub(crate) enum ShareError {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "share", after_long_help = "\
+#[command(
+    name = "share",
+    after_long_help = "\
 Examples:
   Share for 4 weeks:
     sialo share -s <OBJECT_HASH> -t 4w
@@ -30,7 +33,8 @@ Examples:
     sialo share -s <OBJECT_HASH> -t 1h
 
   Share until a specific date:
-    sialo share -s <OBJECT_HASH> -t 2026-12-31T23:59:59Z")]
+    sialo share -s <OBJECT_HASH> -t 2026-12-31T23:59:59Z"
+)]
 pub(crate) struct ShareArgs {
     /// The URL of the indexer API
     #[arg(
@@ -55,10 +59,11 @@ pub(crate) struct ShareArgs {
     /// (e.g. 1h, 10d, 4w, or 2026-03-30T18:00:00Z)
     #[arg(long, short = 't', value_parser = parse_expiry)]
     pub share_until: DateTime<Utc>,
+
 }
 
-pub(crate) async fn share(args: &ShareArgs) -> Result<(), ShareError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
+pub(crate) async fn share(args: &ShareArgs, transport: Transport) -> Result<(), ShareError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
 
     let object = sdk
         .object(&args.object_hash)
@@ -67,6 +72,6 @@ pub(crate) async fn share(args: &ShareArgs) -> Result<(), ShareError> {
     let url = sdk
         .share_object(&object, args.share_until)
         .map_err(ShareError::ShareObject)?;
-    println!("{}", to_sia_url(&url));
+    println!("{}", &url);
     Ok(())
 }

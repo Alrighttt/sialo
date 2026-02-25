@@ -1,4 +1,5 @@
-use crate::util::{BuildSdkError, build_sdk, from_sia_url, parse_private_key};
+use crate::cli::Transport;
+use crate::util::{BuildSdkError, build_sdk, parse_private_key};
 use clap::Parser;
 use indexd::DownloadOptions;
 use indexd::{DownloadError as IndexdDownloadError, Error as IndexdError};
@@ -59,15 +60,18 @@ pub(crate) struct DownloadArgs {
     /// The path where the file will be saved
     #[arg(long, short = 'o')]
     pub output_file: PathBuf,
+
 }
 
-pub(crate) async fn download(args: &DownloadArgs) -> Result<(), DownloadError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
+pub(crate) async fn download(
+    args: &DownloadArgs,
+    transport: Transport,
+) -> Result<(), DownloadError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
 
     let src = args.source.trim();
-    let object = if src.starts_with("sia://") || src.starts_with("https://") {
-        let https_url = from_sia_url(src);
-        sdk.shared_object(&https_url)
+    let object = if src.starts_with("sia://") {
+        sdk.shared_object(src)
             .await
             .map_err(DownloadError::SharedObject)?
     } else {
