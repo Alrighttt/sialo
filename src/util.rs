@@ -1,12 +1,21 @@
-use crate::cli::{GlobalArgs, Transport};
+use crate::cli::GlobalArgs;
 use crate::error::LoggerError;
 use chrono::{DateTime, TimeDelta, Utc};
-use indexd::{Builder, BuilderError, SDK, TransportConfig};
-use rustls::RootCertStore;
+use indexd::{AppMetadata, app_id};
+use indexd::{Builder, BuilderError, SDK};
 use sia::signing::PrivateKey;
 use std::fs::OpenOptions;
 use thiserror::Error;
 use url::Url;
+
+pub const APP_METADATA: AppMetadata = AppMetadata {
+    id: app_id!("c0000000000000000000000000000000000000000000000000000000000000de"),
+    name: "Sialo",
+    description: "Sialo - a decentralized browser and CLI tool for the Sia network",
+    service_url: "https://sialo.io",
+    logo_url: None,
+    callback_url: None,
+};
 
 /// Parse a duration string like "1h", "10d", "4w" or an exact ISO 8601
 /// timestamp like "2026-03-30T18:00:00Z" into an absolute DateTime<Utc>.
@@ -76,22 +85,15 @@ pub(crate) enum BuildSdkError {
     ConnectionFailed,
 }
 
-pub(crate) fn transport_config(transport: Transport) -> TransportConfig {
-    match transport {
-        Transport::Quic => TransportConfig::QUIC(Box::new(tls_config())),
-        Transport::Siamux => TransportConfig::SiaMux,
-    }
-}
-
 pub(crate) async fn build_sdk(
     app_key: &PrivateKey,
     indexer_url: &Url,
-    transport: Transport,
 ) -> Result<SDK, BuildSdkError> {
-    let builder = Builder::new(indexer_url.clone()).map_err(BuildSdkError::NewBuilder)?;
+    let builder =
+        Builder::new(indexer_url.clone(), APP_METADATA).map_err(BuildSdkError::NewBuilder)?;
 
     let sdk = builder
-        .connected(app_key, transport_config(transport))
+        .connected(app_key)
         .await
         .map_err(BuildSdkError::Connected)?
         .ok_or_else(|| BuildSdkError::ConnectionFailed)?;
@@ -129,16 +131,4 @@ pub(crate) fn init_logger(cli: &GlobalArgs) -> Result<(), LoggerError> {
 
     builder.init();
     Ok(())
-}
-
-/// Build a `rustls::ClientConfig` that trusts the Mozilla WebPKI root
-/// certificate set and performs standard server authentication.
-pub(crate) fn tls_config() -> rustls::ClientConfig {
-    let root_store = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.into(),
-    };
-
-    rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth()
 }

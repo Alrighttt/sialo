@@ -1,4 +1,3 @@
-use crate::cli::Transport;
 use crate::util::{BuildSdkError, build_sdk, parse_private_key};
 use clap::Parser;
 use indexd::Error as IndexdError;
@@ -36,10 +35,9 @@ pub(crate) struct DeleteArgs {
     /// ( obtained via ./sialo upload )
     #[arg(value_name = "OBJECT_HASH")]
     pub object_hash: Hash256,
-
 }
 
-pub(crate) async fn delete(args: &DeleteArgs, transport: Transport) -> Result<(), DeleteError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+pub(crate) async fn delete(args: &DeleteArgs) -> Result<(), DeleteError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
     Ok(sdk.delete_object(&args.object_hash).await?)
 }

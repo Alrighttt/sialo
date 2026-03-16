@@ -1,4 +1,3 @@
-use crate::cli::Transport;
 use crate::util::{BuildSdkError, build_sdk, parse_private_key};
 use clap::Parser;
 use indexd::Error as IndexdError;
@@ -32,11 +31,10 @@ pub(crate) struct ObjectsArgs {
     /// ( obtained via ./sialo register )
     #[arg(long, short, env = "APP_KEY", hide_env_values = true, value_parser = parse_private_key)]
     pub app_key: PrivateKey,
-
 }
 
-pub(crate) async fn objects(args: &ObjectsArgs, transport: Transport) -> Result<(), ObjectsError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+pub(crate) async fn objects(args: &ObjectsArgs) -> Result<(), ObjectsError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
     let events = sdk.object_events(None, None).await?;
 
     for event in events {

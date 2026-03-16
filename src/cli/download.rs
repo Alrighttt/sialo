@@ -1,15 +1,12 @@
-use crate::cli::Transport;
 use crate::util::{BuildSdkError, build_sdk, parse_private_key};
 use clap::Parser;
 use indexd::DownloadOptions;
 use indexd::{DownloadError as IndexdDownloadError, Error as IndexdError};
 use sia::signing::PrivateKey;
 use sia::types::Hash256;
-use std::io::Write;
 use std::path::PathBuf;
 use thiserror::Error;
 use tokio::fs::OpenOptions;
-use tokio::sync::mpsc;
 use url::Url;
 
 #[derive(Debug, Error)]
@@ -62,14 +59,10 @@ pub(crate) struct DownloadArgs {
     /// The path where the file will be saved
     #[arg(long, short = 'o')]
     pub output_file: PathBuf,
-
 }
 
-pub(crate) async fn download(
-    args: &DownloadArgs,
-    transport: Transport,
-) -> Result<(), DownloadError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+pub(crate) async fn download(args: &DownloadArgs) -> Result<(), DownloadError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
 
     let src = args.source.trim();
     let object = if src.starts_with("sia://") {
@@ -104,30 +97,11 @@ pub(crate) async fn download(
             path: args.output_file.clone(),
         })?;
 
-    let mut download_options = DownloadOptions::default();
-    let (tx, mut rx) = mpsc::unbounded_channel::<()>();
-    download_options.slab_downloaded = Some(tx);
-
-    let total_slabs = object.slabs().len() as u64;
-    eprint!("\rDownloaded slabs: 0/{total_slabs}");
-    let _ = std::io::stderr().flush();
-    let progress_task = tokio::spawn(async move {
-        let mut done = 0u64;
-        while rx.recv().await.is_some() {
-            done += 1;
-            eprint!("\rDownloaded slabs: {done}/{total_slabs}");
-            let _ = std::io::stderr().flush();
-        }
-        eprintln!();
-    });
+    let download_options = DownloadOptions::default();
 
     sdk.download(&mut file, &object, download_options)
         .await
         .map_err(DownloadError::DownloadFile)?;
-
-    if let Err(e) = progress_task.await {
-        eprintln!("Progress task error: {e}");
-    }
 
     Ok(())
 }

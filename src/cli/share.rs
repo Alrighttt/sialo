@@ -1,4 +1,3 @@
-use crate::cli::Transport;
 use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key};
 use chrono::{DateTime, Utc};
 use clap::Parser;
@@ -59,11 +58,10 @@ pub(crate) struct ShareArgs {
     /// (e.g. 1h, 10d, 4w, or 2026-03-30T18:00:00Z)
     #[arg(long, short = 't', value_parser = parse_expiry)]
     pub share_until: DateTime<Utc>,
-
 }
 
-pub(crate) async fn share(args: &ShareArgs, transport: Transport) -> Result<(), ShareError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+pub(crate) async fn share(args: &ShareArgs) -> Result<(), ShareError> {
+    let sdk = build_sdk(&args.app_key, &args.indexer_url).await?;
 
     let object = sdk
         .object(&args.object_hash)
