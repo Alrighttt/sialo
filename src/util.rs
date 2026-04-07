@@ -1,7 +1,7 @@
 use crate::cli::{GlobalArgs, Transport};
 use crate::error::LoggerError;
 use chrono::{DateTime, TimeDelta, Utc};
-use indexd::{Builder, BuilderError, SDK, TransportConfig};
+use indexd::{Builder, BuilderError, SDK};
 use rustls::RootCertStore;
 use sia::signing::PrivateKey;
 use std::fs::OpenOptions;
@@ -76,22 +76,15 @@ pub(crate) enum BuildSdkError {
     ConnectionFailed,
 }
 
-pub(crate) fn transport_config(transport: Transport) -> TransportConfig {
-    match transport {
-        Transport::Quic => TransportConfig::QUIC(Box::new(tls_config())),
-        Transport::Siamux => TransportConfig::SiaMux,
-    }
-}
-
 pub(crate) async fn build_sdk(
     app_key: &PrivateKey,
     indexer_url: &Url,
-    transport: Transport,
+    _transport: Transport,
 ) -> Result<SDK, BuildSdkError> {
     let builder = Builder::new(indexer_url.clone()).map_err(BuildSdkError::NewBuilder)?;
 
     let sdk = builder
-        .connected(app_key, transport_config(transport))
+        .connected(app_key, tls_config())
         .await
         .map_err(BuildSdkError::Connected)?
         .ok_or_else(|| BuildSdkError::ConnectionFailed)?;

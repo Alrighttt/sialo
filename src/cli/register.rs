@@ -1,5 +1,5 @@
 use crate::cli::Transport;
-use crate::util::transport_config;
+use crate::util::tls_config;
 use clap::Parser;
 use indexd::app_client::RegisterAppRequest;
 use indexd::{Builder, BuilderError};
@@ -111,7 +111,7 @@ pub(crate) async fn register(
         .map_err(RegisterError::WaitForApproval)?;
 
     let sdk = builder
-        .register(&args.seed_phrase, transport_config(transport))
+        .register(&args.seed_phrase, tls_config())
         .await
         .map_err(RegisterError::Register)?;
 

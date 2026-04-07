@@ -105,7 +105,7 @@ pub(crate) async fn download(
         })?;
 
     let mut download_options = DownloadOptions::default();
-    let (tx, mut rx) = mpsc::unbounded_channel::<()>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<u64>();
     download_options.slab_downloaded = Some(tx);
 
     let total_slabs = object.slabs().len() as u64;
