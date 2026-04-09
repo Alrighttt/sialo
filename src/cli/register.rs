@@ -1,12 +1,7 @@
 use crate::cli::Transport;
-use crate::util::tls_config;
+use crate::util::default_app_metadata;
 use clap::Parser;
-use indexd::app_client::RegisterAppRequest;
-use indexd::{Builder, BuilderError};
-use sia::types::Hash256;
-use std::fs;
-use std::path::PathBuf;
-use std::str::FromStr;
+use sia_storage::{Builder, BuilderError};
 use thiserror::Error;
 use url::Url;
 
@@ -14,8 +9,6 @@ use url::Url;
 pub(crate) enum RegisterError {
     #[error("Failed to create Builder: {0}")]
     NewBuilder(BuilderError),
-    #[error("Failed to parse AppMetadata: {0}")]
-    ParseAppMetadata(#[from] ParseAppRequestError),
     #[error("request_connection failed: {0}")]
     RequestConnection(BuilderError),
     #[error("wait_for_approval failed: {0}")]
@@ -38,65 +31,19 @@ pub(crate) struct RegisterArgs {
     pub indexer_url: Url,
 
     /// The mnemonic used to derive the application key
-    ///
-    /// Can be provided via:
-    ///   --seed-phrase
-    ///   or the SEED_PHRASE environment variable
-    ///
-    /// (Use `sialo generate-seed` to generate a new one)
     #[arg(long = "seed-phrase", short = 's', env = "SEED_PHRASE")]
     pub seed_phrase: String,
-
-    /// The path to a AppMetadata JSON file.
-    ///
-    /// (if this is not set, sialo's default will be used)
-    #[arg(long, short, env = "APP_METADATA")]
-    pub app_metadata: Option<PathBuf>,
-
-}
-
-fn default_app_request() -> RegisterAppRequest {
-    RegisterAppRequest {
-        app_id: Hash256::from_str(
-            "c0000000000000000000000000000000000000000000000000000000000000de",
-        )
-        .expect("A valid Hash256"),
-        name: "sialo".to_string(),
-        description: "A CLI for uploading, downloading, and managing files on Sia".to_string(),
-        service_url: "https://example.com".parse().expect("A valid URL"),
-        logo_url: None,
-        callback_url: None,
-    }
-}
-
-#[derive(Debug, Error)]
-pub(crate) enum ParseAppRequestError {
-    #[error("Failed to read JSON: {0}")]
-    Read(#[from] std::io::Error),
-    #[error("Failed to parse JSON: {0}")]
-    Json(#[from] serde_json::Error),
-}
-
-/// Reads a RegisterAppRequest from the file path provided in RegisterArgs.request_json
-/// or returns sialo's default configuration
-fn parse_app_request(args: &RegisterArgs) -> Result<RegisterAppRequest, ParseAppRequestError> {
-    if let Some(path) = &args.app_metadata {
-        let data = fs::read_to_string(path)?;
-        Ok(serde_json::from_str(&data)?)
-    } else {
-        Ok(default_app_request())
-    }
 }
 
 pub(crate) async fn register(
     args: &RegisterArgs,
-    transport: Transport,
+    _transport: Transport,
 ) -> Result<(), RegisterError> {
-    let builder = Builder::new(args.indexer_url.clone()).map_err(RegisterError::NewBuilder)?;
+    let builder = Builder::new(args.indexer_url.clone(), default_app_metadata())
+        .map_err(RegisterError::NewBuilder)?;
 
-    let request = parse_app_request(args)?;
     let builder = builder
-        .request_connection(&request)
+        .request_connection()
         .await
         .map_err(RegisterError::RequestConnection)?;
 
@@ -111,10 +58,10 @@ pub(crate) async fn register(
         .map_err(RegisterError::WaitForApproval)?;
 
     let sdk = builder
-        .register(&args.seed_phrase, tls_config())
+        .register(&args.seed_phrase)
         .await
         .map_err(RegisterError::Register)?;
 
-    println!("Application key: {}", hex::encode(sdk.app_key()));
+    println!("Application key: {}", hex::encode(sdk.app_key().export()));
     Ok(())
 }

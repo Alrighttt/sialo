@@ -1,12 +1,27 @@
 use crate::cli::{GlobalArgs, Transport};
 use crate::error::LoggerError;
 use chrono::{DateTime, TimeDelta, Utc};
-use indexd::{Builder, BuilderError, SDK};
-use rustls::RootCertStore;
-use sia::signing::PrivateKey;
+use sia_storage::{AppKey, AppMetadata, Builder, BuilderError, SDK};
+use sia_core::types::Hash256;
 use std::fs::OpenOptions;
+use std::str::FromStr;
 use thiserror::Error;
 use url::Url;
+
+/// The default app metadata for sialo connections.
+pub(crate) fn default_app_metadata() -> AppMetadata {
+    AppMetadata {
+        id: Hash256::from_str(
+            "c0000000000000000000000000000000000000000000000000000000000000de",
+        )
+        .expect("A valid Hash256"),
+        name: "sialo",
+        description: "A CLI for uploading, downloading, and managing files on Sia",
+        service_url: "https://example.com",
+        logo_url: None,
+        callback_url: None,
+    }
+}
 
 /// Parse a duration string like "1h", "10d", "4w" or an exact ISO 8601
 /// timestamp like "2026-03-30T18:00:00Z" into an absolute DateTime<Utc>.
@@ -42,26 +57,22 @@ pub(crate) fn parse_expiry(s: &str) -> Result<DateTime<Utc>, String> {
 }
 
 #[derive(Debug, Error)]
-pub(crate) enum ParsePrivateKeyError {
+pub(crate) enum ParseAppKeyError {
     #[error("Failed to parse app key from hex: {0}")]
     FromHex(#[from] hex::FromHexError),
-    #[error("Failed to parse app key from hex, expected 64 bytes, got {0} bytes")]
+    #[error("Failed to parse app key from hex, expected 32 bytes, got {0} bytes")]
     HexLength(usize),
 }
 
-pub(crate) fn parse_private_key(s: &str) -> Result<PrivateKey, ParsePrivateKeyError> {
-    // trim whitespace
+pub(crate) fn parse_app_key(s: &str) -> Result<AppKey, ParseAppKeyError> {
     let s = s.trim();
-
     let bytes = hex::decode(s)?;
-    if bytes.len() != 64 {
-        return Err(ParsePrivateKeyError::HexLength(bytes.len()));
-    };
-
-    let mut arr = [0u8; 64];
+    if bytes.len() != 32 {
+        return Err(ParseAppKeyError::HexLength(bytes.len()));
+    }
+    let mut arr = [0u8; 32];
     arr.copy_from_slice(&bytes);
-
-    Ok(PrivateKey::from(arr))
+    Ok(AppKey::import(arr))
 }
 
 #[derive(Debug, Error)]
@@ -69,7 +80,7 @@ pub(crate) enum BuildSdkError {
     #[error("Failed to create Builder: {0}")]
     NewBuilder(BuilderError),
     #[error("Failed to parse app key: {0}")]
-    ParsePrivateKey(#[from] ParsePrivateKeyError),
+    ParseAppKey(#[from] ParseAppKeyError),
     #[error("Failed to connect: {0}")]
     Connected(BuilderError),
     #[error("Failed to connect, connected return None")]
@@ -77,14 +88,15 @@ pub(crate) enum BuildSdkError {
 }
 
 pub(crate) async fn build_sdk(
-    app_key: &PrivateKey,
+    app_key: &AppKey,
     indexer_url: &Url,
     _transport: Transport,
 ) -> Result<SDK, BuildSdkError> {
-    let builder = Builder::new(indexer_url.clone()).map_err(BuildSdkError::NewBuilder)?;
+    let builder = Builder::new(indexer_url.clone(), default_app_metadata())
+        .map_err(BuildSdkError::NewBuilder)?;
 
     let sdk = builder
-        .connected(app_key, tls_config())
+        .connected(app_key)
         .await
         .map_err(BuildSdkError::Connected)?
         .ok_or_else(|| BuildSdkError::ConnectionFailed)?;
@@ -122,16 +134,4 @@ pub(crate) fn init_logger(cli: &GlobalArgs) -> Result<(), LoggerError> {
 
     builder.init();
     Ok(())
-}
-
-/// Build a `rustls::ClientConfig` that trusts the Mozilla WebPKI root
-/// certificate set and performs standard server authentication.
-pub(crate) fn tls_config() -> rustls::ClientConfig {
-    let root_store = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.into(),
-    };
-
-    rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth()
 }

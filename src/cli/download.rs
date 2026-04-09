@@ -1,15 +1,12 @@
 use crate::cli::Transport;
-use crate::util::{BuildSdkError, build_sdk, parse_private_key};
+use crate::util::{BuildSdkError, build_sdk, parse_app_key};
 use clap::Parser;
-use indexd::DownloadOptions;
-use indexd::{DownloadError as IndexdDownloadError, Error as IndexdError};
-use sia::signing::PrivateKey;
-use sia::types::Hash256;
+use sia_storage::{DownloadError as IndexdDownloadError, DownloadOptions, Error as IndexdError};
+use sia_core::types::Hash256;
 use std::io::Write;
 use std::path::PathBuf;
 use thiserror::Error;
 use tokio::fs::OpenOptions;
-use tokio::sync::mpsc;
 use url::Url;
 
 #[derive(Debug, Error)]
@@ -50,10 +47,9 @@ pub(crate) struct DownloadArgs {
     )]
     pub indexer_url: Url,
 
-    /// The application private key in hex format
-    /// ( obtained via ./sialo register )
-    #[arg(long, short, env = "APP_KEY", hide_env_values = true, value_parser = parse_private_key)]
-    pub app_key: PrivateKey,
+    /// The application key seed in hex format (32 bytes / 64 hex chars)
+    #[arg(long, short, env = "APP_KEY", hide_env_values = true)]
+    pub app_key: String,
 
     /// A share URL (sia://) or object hash
     #[arg(value_name = "SOURCE")]
@@ -62,14 +58,14 @@ pub(crate) struct DownloadArgs {
     /// The path where the file will be saved
     #[arg(long, short = 'o')]
     pub output_file: PathBuf,
-
 }
 
 pub(crate) async fn download(
     args: &DownloadArgs,
     transport: Transport,
 ) -> Result<(), DownloadError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+    let app_key = parse_app_key(&args.app_key).map_err(BuildSdkError::from)?;
+    let sdk = build_sdk(&app_key, &args.indexer_url, transport).await?;
 
     let src = args.source.trim();
     let object = if src.starts_with("sia://") {
@@ -85,7 +81,6 @@ pub(crate) async fn download(
             .map_err(DownloadError::FetchObject)?
     };
 
-    // Ensure parent directories exist
     if let Some(parent) = args.output_file.parent() {
         std::fs::create_dir_all(parent).map_err(|e| DownloadError::CreateParentDir {
             source: e,
@@ -104,30 +99,15 @@ pub(crate) async fn download(
             path: args.output_file.clone(),
         })?;
 
-    let mut download_options = DownloadOptions::default();
-    let (tx, mut rx) = mpsc::unbounded_channel::<u64>();
-    download_options.slab_downloaded = Some(tx);
-
     let total_slabs = object.slabs().len() as u64;
     eprint!("\rDownloaded slabs: 0/{total_slabs}");
     let _ = std::io::stderr().flush();
-    let progress_task = tokio::spawn(async move {
-        let mut done = 0u64;
-        while rx.recv().await.is_some() {
-            done += 1;
-            eprint!("\rDownloaded slabs: {done}/{total_slabs}");
-            let _ = std::io::stderr().flush();
-        }
-        eprintln!();
-    });
 
-    sdk.download(&mut file, &object, download_options)
+    sdk.download(&mut file, &object, DownloadOptions::default())
         .await
         .map_err(DownloadError::DownloadFile)?;
 
-    if let Err(e) = progress_task.await {
-        eprintln!("Progress task error: {e}");
-    }
-
+    eprintln!("\rDownloaded slabs: {total_slabs}/{total_slabs}");
+    eprintln!("Saved to {}", args.output_file.display());
     Ok(())
 }

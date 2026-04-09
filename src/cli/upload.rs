@@ -1,17 +1,12 @@
 use crate::cli::Transport;
-use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_private_key};
+use crate::util::{BuildSdkError, build_sdk, parse_expiry, parse_app_key};
 use chrono::{DateTime, Utc};
 use clap::Parser;
-use indexd::Error as IndexdError;
-use indexd::UploadError as IndexdUploadError;
-use indexd::UploadOptions;
-use sia::rhp::SECTOR_SIZE;
-use sia::signing::PrivateKey;
-use std::io::Write;
+use sia_storage::{Error as IndexdError, Object, UploadError as IndexdUploadError, UploadOptions};
+use sia_core::rhp4::SECTOR_SIZE;
 use std::path::PathBuf;
 use thiserror::Error;
 use tokio::fs::File;
-use tokio::sync::mpsc;
 use url::Url;
 
 #[derive(Debug, Error)]
@@ -38,10 +33,9 @@ pub(crate) struct UploadArgs {
     )]
     pub indexer_url: Url,
 
-    /// The application private key in hex format
-    /// (obtained via ./sialo register)
-    #[arg(long, short, env = "APP_KEY", hide_env_values = true, value_parser = parse_private_key)]
-    pub app_key: PrivateKey,
+    /// The application key seed in hex format (32 bytes / 64 hex chars)
+    #[arg(long, short, env = "APP_KEY", hide_env_values = true)]
+    pub app_key: String,
 
     /// The file to upload
     #[arg(value_name = "FILE")]
@@ -51,22 +45,17 @@ pub(crate) struct UploadArgs {
     /// (e.g. 1h, 10d, 4w, or 2026-03-30T18:00:00Z)
     #[arg(short = 't', value_parser = parse_expiry)]
     pub share_until: Option<DateTime<Utc>>,
-
 }
 
 pub(crate) async fn upload(args: &UploadArgs, transport: Transport) -> Result<(), UploadError> {
-    let sdk = build_sdk(&args.app_key, &args.indexer_url, transport).await?;
+    let app_key = parse_app_key(&args.app_key).map_err(BuildSdkError::from)?;
+    let sdk = build_sdk(&app_key, &args.indexer_url, transport).await?;
 
     let input = File::open(&args.file)
         .await
         .map_err(|e| UploadError::OpenFile(args.file.clone(), e))?;
 
-    // TODO Read UploadOptions from JSON or arguments
-    let mut upload_options = UploadOptions::default();
-
-    // TODO Alright - make this progress bar optional so piping can work
-    let (tx, mut rx) = mpsc::unbounded_channel::<()>();
-    upload_options.shard_uploaded = Some(tx);
+    let upload_options = UploadOptions::default();
 
     let file_size = input
         .metadata()
@@ -77,21 +66,9 @@ pub(crate) async fn upload(args: &UploadArgs, transport: Transport) -> Result<()
     let slab_data_size = upload_options.data_shards as u64 * SECTOR_SIZE as u64;
     let slab_count = file_size.div_ceil(slab_data_size);
     let total_shards = slab_count * shards_per_slab;
+    eprintln!("Uploading {} ({total_shards} shards across {slab_count} slabs)", args.file.display());
 
-    let progress_task = tokio::spawn(async move {
-        let mut done = 0u64;
-        while rx.recv().await.is_some() {
-            done += 1;
-            eprint!("\rUploaded shards: {done}/{total_shards}");
-            let _ = std::io::stderr().flush();
-        }
-        eprintln!();
-    });
-
-    let object = sdk.upload(input, upload_options).await?;
-    if let Err(e) = progress_task.await {
-        eprintln!("Progress task error: {e}");
-    }
+    let object = sdk.upload(Object::default(), input, upload_options).await?;
 
     sdk.pin_object(&object).await?;
 
