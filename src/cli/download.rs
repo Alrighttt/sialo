@@ -33,6 +33,8 @@ pub(crate) enum DownloadError {
     },
     #[error("Failed to download file: {0}")]
     DownloadFile(IndexdDownloadError),
+    #[error("Failed to write downloaded bytes: {0}")]
+    WriteFile(std::io::Error),
 }
 
 #[derive(Parser, Debug)]
@@ -103,9 +105,12 @@ pub(crate) async fn download(
     eprint!("\rDownloaded slabs: 0/{total_slabs}");
     let _ = std::io::stderr().flush();
 
-    sdk.download(&mut file, &object, DownloadOptions::default())
-        .await
+    let mut download = sdk
+        .download(&object, DownloadOptions::default())
         .map_err(DownloadError::DownloadFile)?;
+    tokio::io::copy(&mut download, &mut file)
+        .await
+        .map_err(DownloadError::WriteFile)?;
 
     eprintln!("\rDownloaded slabs: {total_slabs}/{total_slabs}");
     eprintln!("Saved to {}", args.output_file.display());

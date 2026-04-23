@@ -1,7 +1,7 @@
 use crate::cli::{GlobalArgs, Transport};
 use crate::error::LoggerError;
 use chrono::{DateTime, TimeDelta, Utc};
-use sia_storage::{AppKey, AppMetadata, Builder, BuilderError, SDK};
+use sia_storage::{AppKey, AppMetadata, Builder, BuilderError, Sdk};
 use sia_core::types::Hash256;
 use std::fs::OpenOptions;
 use std::str::FromStr;
@@ -91,7 +91,7 @@ pub(crate) async fn build_sdk(
     app_key: &AppKey,
     indexer_url: &Url,
     _transport: Transport,
-) -> Result<SDK, BuildSdkError> {
+) -> Result<Sdk, BuildSdkError> {
     let builder = Builder::new(indexer_url.clone(), default_app_metadata())
         .map_err(BuildSdkError::NewBuilder)?;
 
