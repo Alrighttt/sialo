@@ -15,6 +15,7 @@ mod prune_slabs;
 mod register;
 mod share;
 mod upload;
+mod upload_site;
 
 pub(crate) use delete::{DeleteArgs, DeleteError, delete};
 pub(crate) use download::{DownloadArgs, DownloadError, download};
@@ -23,6 +24,7 @@ pub(crate) use prune_slabs::{PruneSlabsArgs, PruneSlabsError, prune_slabs};
 pub(crate) use register::{RegisterArgs, RegisterError, register};
 pub(crate) use share::{ShareArgs, ShareError, share};
 pub(crate) use upload::{UploadArgs, UploadError, upload};
+pub(crate) use upload_site::{UploadSiteArgs, UploadSiteError, upload_site};
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum Command {
@@ -37,6 +39,16 @@ pub(crate) enum Command {
     /// Outputs:
     /// - Object hash (hex)
     Upload(UploadArgs),
+
+    /// Upload a directory as a sia-site and emit the manifest URL
+    ///
+    /// Walks the directory, packs every file into shared slabs, pins
+    /// each object, and writes a versioned manifest mapping relative
+    /// paths to `sia://` share URLs.
+    ///
+    /// Outputs:
+    /// - `sia-site://<manifestId>` (or a full share URL if `-t` given)
+    UploadSite(UploadSiteArgs),
 
     /// Download a file
     Download(DownloadArgs),

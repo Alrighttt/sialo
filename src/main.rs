@@ -29,6 +29,7 @@ async fn run() -> Result<(), Error> {
     match &cli.command {
         Command::Register(args) => cli::register(args, transport).await?,
         Command::Upload(args) => cli::upload(args, transport).await?,
+        Command::UploadSite(args) => cli::upload_site(args, transport).await?,
         Command::Download(args) => cli::download(args, transport).await?,
         Command::Delete(args) => cli::delete(args, transport).await?,
         Command::PruneSlabs(args) => cli::prune_slabs(args, transport).await?,

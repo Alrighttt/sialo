@@ -8,6 +8,7 @@ use crate::cli::PruneSlabsError;
 use crate::cli::RegisterError;
 use crate::cli::ShareError;
 use crate::cli::UploadError;
+use crate::cli::UploadSiteError;
 
 #[derive(Debug, Error)]
 pub(crate) enum Error {
@@ -17,6 +18,8 @@ pub(crate) enum Error {
     Register(#[from] RegisterError),
     #[error("Upload command failed: {0}")]
     Upload(#[from] UploadError),
+    #[error("UploadSite command failed: {0}")]
+    UploadSite(#[from] UploadSiteError),
     #[error("Download command failed: {0}")]
     Download(#[from] DownloadError),
     #[error("Delete command failed: {0}")]
